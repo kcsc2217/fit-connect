@@ -8,6 +8,8 @@ import 'package:trainer_ssaem/features/auth/presentation/startup_screens.dart';
 import 'package:trainer_ssaem/features/me/presentation/me_screen.dart';
 import 'package:trainer_ssaem/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:trainer_ssaem/features/shell/main_shell.dart';
+import 'package:trainer_ssaem/features/workout/presentation/exercise_picker_screen.dart';
+import 'package:trainer_ssaem/features/workout/presentation/workout_screen.dart';
 
 abstract final class Routes {
   static const splash = '/splash';
@@ -19,6 +21,10 @@ abstract final class Routes {
   static const coach = '/coach';
   static const challenge = '/challenge';
   static const me = '/me';
+
+  /// 운동 기록 (탭 밖 전체 화면)과 그 위의 종목 고르기
+  static const workout = '/workout';
+  static const exercisePicker = '/workout/exercises';
 
   /// 로그인 전·온보딩·오류 화면 (탭 밖)
   static const outsideTabs = {splash, login, onboarding, startupError};
@@ -71,6 +77,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.startupError,
         pageBuilder: _instant(const StartupErrorScreen()),
+      ),
+      GoRoute(
+        path: Routes.workout,
+        builder: (context, state) => const WorkoutScreen(),
+        routes: [
+          GoRoute(
+            path: 'exercises',
+            builder: (context, state) => const ExercisePickerScreen(),
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => MainShell(navigationShell: shell),

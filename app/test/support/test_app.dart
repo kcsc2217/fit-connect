@@ -30,6 +30,7 @@ class TestDeps {
     this.extraOverrides = const [],
     FakeDelay? delay,
     Future<Database> Function()? openWorkoutDb,
+    this.clock,
   }) : delay = delay ?? FakeDelay(),
        openWorkoutDb = openWorkoutDb ?? memoryWorkoutDb,
        adapter = adapter ?? FakeHttpAdapter(),
@@ -47,6 +48,9 @@ class TestDeps {
 
   /// 지금 시각 (clockProvider). 기본은 고정 시각
   final DateTime now;
+
+  /// 시간이 흐르는 시계가 필요한 테스트 (휴식 타이머). 있으면 [now] 대신 쓴다
+  final DateTime Function()? clock;
 
   /// 기기 시간대 읽기 (실제 플러그인을 부르지 않는다)
   final Future<String> Function() timeZoneReader;
@@ -67,7 +71,7 @@ class TestDeps {
     httpClientAdapterProvider.overrideWithValue(adapter),
     tokenStorageProvider.overrideWithValue(storage),
     if (clients != null) socialLoginClientsProvider.overrideWithValue(clients!),
-    clockProvider.overrideWithValue(() => now),
+    clockProvider.overrideWithValue(clock ?? () => now),
     timeZoneReaderProvider.overrideWithValue(timeZoneReader),
     syncDelayProvider.overrideWithValue(delay.call),
     workoutDatabaseProvider.overrideWith((ref) => openWorkoutDb()),

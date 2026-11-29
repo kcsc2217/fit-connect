@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trainer_ssaem/core/time/clock.dart';
 import 'package:trainer_ssaem/features/auth/data/current_user.dart';
 import 'package:trainer_ssaem/features/workout/data/workout_store.dart';
+import 'package:trainer_ssaem/features/workout/domain/set_input.dart';
 import 'package:trainer_ssaem/features/workout/domain/sync_engine.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_models.dart';
 import 'package:uuid/uuid.dart';
@@ -185,20 +186,13 @@ class WorkoutRecorder {
     return changed;
   });
 
-  // 서버 검증(SyncItemValidator)과 같은 범위: 무게 0~999.99(소수 둘째 자리), 반복 1~999, RPE 1~10(0.5 단위)
-  static final _weight = RegExp(r'^\d{1,3}(\.\d{1,2})?$');
-  static final _rpe = RegExp(r'^([1-9](\.[05])?|10(\.0)?)$');
-
+  /// 서버와 같은 범위인지 (set_input.dart 규칙을 화면과 같이 쓴다)
   static void _checkSet({String? weightKg, int? reps, String? rpe}) {
-    if (weightKg != null && !_weight.hasMatch(weightKg)) {
-      throw ArgumentError.value(weightKg, 'weightKg', '0~999.99, 소수 둘째 자리까지');
-    }
-    if (reps != null && (reps < 1 || reps > 999)) {
-      throw ArgumentError.value(reps, 'reps', '1~999');
-    }
-    if (rpe != null && !_rpe.hasMatch(rpe)) {
-      throw ArgumentError.value(rpe, 'rpe', '1~10, 0.5 단위');
-    }
+    final error =
+        (weightKg == null ? null : weightError(weightKg)) ??
+        (reps == null ? null : repsError('$reps')) ??
+        (rpe == null ? null : rpeError(rpe));
+    if (error != null) throw ArgumentError(error);
   }
 
   DateTime _now() => _clock().toUtc();

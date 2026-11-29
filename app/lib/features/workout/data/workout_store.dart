@@ -117,6 +117,17 @@ class WorkoutStore {
     return rows.isEmpty ? null : _set(rows.single);
   }
 
+  /// 끝나지 않은 가장 최근 세션 (지운 세션 제외). 기록 화면 이어서 열기
+  Future<LocalSession?> activeSession() async {
+    final rows = await (await _db).query(
+      'sessions',
+      where: 'ended_at IS NULL AND deleted = 0',
+      orderBy: 'started_at DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _session(rows.single);
+  }
+
   // ---- 전송 ----
 
   /// 보낼 묶음. 세션을 먼저 담고 남는 자리에 세트를 담는다 (명세: 세션은 그 세트보다 먼저).
@@ -424,22 +435,33 @@ final workoutStoreProvider = Provider<WorkoutStore>(
   (ref) => WorkoutStore(() => ref.read(workoutDatabaseProvider)),
 );
 
-/// 전송 대기 수 (세션 + 세트). 기록·전송 결과가 바뀔 때마다 다시 센다.
-/// 변경 알림을 먼저 구독한 뒤 처음 개수를 센다: 세는 사이에 온 알림을 놓치지 않게 (리뷰 4).
-/// sqflite는 쿼리를 들어온 순서대로 처리하므로 개수도 순서대로 나온다
+/// 끝나지 않은 운동 (오늘 탭의 "이어서 기록하기"). 기록이 바뀔 때마다 다시 찾는다
+final activeSessionProvider = StreamProvider.autoDispose<LocalSession?>((ref) {
+  final store = ref.watch(workoutStoreProvider);
+  return _recount(ref, store, store.activeSession);
+});
+
+/// 전송 대기 수 (세션 + 세트). 기록·전송 결과가 바뀔 때마다 다시 센다
 final pendingCountProvider = StreamProvider<int>((ref) {
   final store = ref.watch(workoutStoreProvider);
-  final counts = StreamController<int>();
+  return _recount(ref, store, store.pendingCount);
+});
+
+/// 저장소가 바뀔 때마다 [read]를 다시 읽는 스트림.
+/// 변경 알림을 먼저 구독한 뒤 처음 값을 읽는다: 읽는 사이에 온 알림을 놓치지 않게 (012 리뷰 4).
+/// sqflite는 쿼리를 들어온 순서대로 처리하므로 값도 순서대로 나온다
+Stream<T> _recount<T>(Ref ref, WorkoutStore store, Future<T> Function() read) {
+  final values = StreamController<T>();
   Future<void> emit() async {
-    final n = await store.pendingCount();
-    if (!counts.isClosed) counts.add(n);
+    final value = await read();
+    if (!values.isClosed) values.add(value);
   }
 
   final subscription = store.changes.listen((_) => emit());
   emit();
   ref.onDispose(() {
     subscription.cancel();
-    counts.close();
+    values.close();
   });
-  return counts.stream;
-});
+  return values.stream;
+}

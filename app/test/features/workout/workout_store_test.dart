@@ -65,6 +65,27 @@ void main() {
       (startedAt.microsecondsSinceEpoch, '2026-11-24T15:30:00.123456Z'),
     );
   });
+
+  test('끝나지 않은 가장 최근 세션을 찾는다', () async {
+    // given: 가장 최근은 끝난 세션, 그다음은 지운 세션, 그다음이 끝나지 않은 세션 둘
+    final container = TestDeps().container();
+    final store = container.read(workoutStoreProvider);
+    DateTime hoursAgo(int h) => t0.subtract(Duration(hours: h));
+    await store.saveSession(
+      session('ended', startedAt: hoursAgo(1)).copyEnded(t0),
+    );
+    await store.saveSession(
+      session('gone', startedAt: hoursAgo(2), deleted: true),
+    );
+    await store.saveSession(session('open-new', startedAt: hoursAgo(3)));
+    await store.saveSession(session('open-old', startedAt: hoursAgo(4)));
+
+    // when
+    final active = await store.activeSession();
+
+    // then
+    expect(active?.clientId, 'open-new');
+  });
 }
 
 Future<void> _syncNow(ProviderContainer container) async {
