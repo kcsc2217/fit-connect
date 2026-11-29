@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trainer_ssaem/core/network/api_exception.dart';
@@ -34,6 +36,21 @@ class SyncEngine {
   bool _again = false;
   int _failures = 0;
 
+  /// 연결 실패·서버 오류로 다시 시도하는 중인지 (화면의 연결 끊김 안내)
+  bool get offline => _offline;
+  bool _offline = false;
+  // sync: 상태가 바뀐 그 순간 알린다 (전송이 끝난 직후 화면이 옛 상태를 보지 않게)
+  final _offlineChanges = StreamController<bool>.broadcast(sync: true);
+
+  /// [offline]이 바뀔 때 알린다
+  Stream<bool> get offlineChanges => _offlineChanges.stream;
+
+  void _setOffline(bool value) {
+    if (_offline == value) return;
+    _offline = value;
+    _offlineChanges.add(value);
+  }
+
   /// 전송을 예약한다. 이미 보내는 중이면 끝난 뒤 한 번 더 돈다
   void schedule() {
     if (_running != null) {
@@ -66,11 +83,14 @@ class SyncEngine {
         switch (await _sendAll()) {
           case _Pass.done:
             _failures = 0;
+            _setOffline(false);
           case _Pass.stop:
             _failures = 0;
+            _setOffline(false);
             return;
           case _Pass.retry:
             _failures++;
+            _setOffline(true);
             await _delay(backoff(_failures));
             _again = true;
         }
@@ -170,3 +190,10 @@ final syncEngineProvider = Provider<SyncEngine>(
     delay: ref.watch(syncDelayProvider),
   ),
 );
+
+/// 전송이 연결 실패로 밀려 있는지
+final syncOfflineProvider = StreamProvider<bool>((ref) async* {
+  final engine = ref.watch(syncEngineProvider);
+  yield engine.offline;
+  yield* engine.offlineChanges;
+});

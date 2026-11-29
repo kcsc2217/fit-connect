@@ -418,4 +418,28 @@ void main() {
       (SyncState.failed, 'SESSION_NOT_FOUND'),
     );
   });
+
+  test('연결 실패로 다시 시도하는 동안 오프라인이고 전송에 성공하면 풀린다', () async {
+    // given: 한 번 연결 실패 후 연결됨
+    final deps = loggedIn();
+    var calls = 0;
+    deps.adapter.on('POST', syncPath, (req) {
+      calls++;
+      if (calls == 1) throw offline(req);
+      return syncResults(req);
+    });
+    final container = deps.container();
+    final store = await storeOf(container);
+    await store.saveSession(session('s'));
+    final engine = container.read(syncEngineProvider);
+    final seen = <bool>[];
+    engine.offlineChanges.listen(seen.add);
+
+    // when
+    engine.schedule();
+    await engine.idle;
+
+    // then
+    expect((seen.join(','), engine.offline), ('true,false', false));
+  });
 }

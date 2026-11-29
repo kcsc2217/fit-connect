@@ -24,32 +24,48 @@ class ComingSoonView extends StatelessWidget {
         children: [
           Text(title, style: text.headlineSmall),
           const SizedBox(height: 20),
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-            child: Column(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.lime.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Icon(icon, color: AppColors.lime, size: 32),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text('준비 중이에요', style: text.titleMedium),
-                const SizedBox(height: 8),
-                Text(
-                  description,
-                  textAlign: TextAlign.center,
-                  style: text.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+          ComingSoonCard(description: description, icon: icon),
+        ],
+      ),
+    );
+  }
+}
+
+/// "준비 중이에요" 카드
+class ComingSoonCard extends StatelessWidget {
+  const ComingSoonCard({
+    required this.description,
+    required this.icon,
+    super.key,
+  });
+
+  final String description;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+      child: Column(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.lime.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
             ),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Icon(icon, color: AppColors.lime, size: 32),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text('준비 중이에요', style: text.titleMedium),
+          const SizedBox(height: 8),
+          Text(
+            description,
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
           ),
         ],
       ),
