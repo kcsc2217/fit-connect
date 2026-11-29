@@ -86,11 +86,27 @@ class SyncEngine {
     // 이번 전송에서 이미 보낸 항목. 응답 뒤에도 대기로 남은 항목(보내는 중 수정, 세션 없음)을 또 보내며 맴돌지 않게
     final sent = <String>{};
     while (true) {
-      final batch = await _store.takePending(limit: batchSize, exclude: sent);
-      if (batch.isEmpty) return _Pass.done;
+      final taken = await _store.takePending(limit: batchSize, exclude: sent);
+      if (taken.isEmpty) return _Pass.done;
       sent
-        ..addAll(batch.sessions.map((s) => s.clientId))
-        ..addAll(batch.sets.map((s) => s.clientId));
+        ..addAll(taken.sessions.map((s) => s.clientId))
+        ..addAll(taken.sets.map((s) => s.clientId));
+
+      // 숫자로 바꿀 수 없는 세트는 그 항목만 실패로 표시한다.
+      // 그러지 않으면 요청 본문을 만들다 실패해 이 묶음과 그 뒤 기록이 영원히 못 간다 (리뷰 1)
+      final invalid = taken.sets.where((s) => !_sendable(s)).toList();
+      if (invalid.isNotEmpty) {
+        debugPrint('운동 기록 세트 ${invalid.length}건: 숫자 형식 오류로 보내지 않음');
+        await _store.markFailed(
+          PendingBatch(sessions: const [], sets: invalid),
+          'INVALID_VALUE',
+        );
+      }
+      final batch = PendingBatch(
+        sessions: taken.sessions,
+        sets: taken.sets.where(_sendable).toList(),
+      );
+      if (batch.isEmpty) continue;
 
       final List<SyncItemResult> results;
       try {
@@ -98,17 +114,33 @@ class SyncEngine {
       } on SessionExpiredException {
         return _Pass.stop;
       } on ApiException catch (e) {
-        if (e.status != 400) return _Pass.retry; // SYNC_BUSY(503) 등
-        // 묶음 형식을 서버가 거절함. 같은 묶음을 영원히 다시 보내지 않게 실패로 표시한다
-        debugPrint('운동 기록 묶음 거절: ${e.code} (${batch.length}건)');
-        await _store.markFailed(batch, e.code);
-        continue;
-      } on AppException {
-        return _Pass.retry; // 연결 끊김, 500
+        if (e.status == 400) {
+          // 묶음 형식을 서버가 거절함. 같은 묶음을 영원히 다시 보내지 않게 실패로 표시한다
+          debugPrint('운동 기록 묶음 거절: ${e.code} (${batch.length}건)');
+          await _store.markFailed(batch, e.code);
+          continue;
+        }
+        if (e.status >= 500) return _Pass.retry; // SYNC_BUSY(503) 등
+        // 403(기록할 수 없는 회원)·404 등: 다시 보내도 같다. 기록은 대기로 두고 멈춘다 (리뷰 2)
+        debugPrint('운동 기록 전송 멈춤: ${e.status} ${e.code}');
+        return _Pass.stop;
+      } on UnknownApiException catch (e) {
+        final status = e.status;
+        if (status == null || status >= 500) return _Pass.retry;
+        debugPrint('운동 기록 전송 멈춤: $status');
+        return _Pass.stop;
+      } on NetworkException {
+        return _Pass.retry; // 연결 끊김, 타임아웃
       }
       await _store.applyResults(batch, results);
     }
   }
+
+  /// 요청 본문(JSON 숫자)으로 바꿀 수 있는 세트인지
+  static bool _sendable(LocalSet s) =>
+      _finite(s.weightKg) && (s.rpe == null || _finite(s.rpe!));
+
+  static bool _finite(String value) => num.tryParse(value)?.isFinite ?? false;
 
   /// 연속 실패 n번째의 재시도 간격: 2, 4, 8, 16, 32, 60, 60, … 초
   static Duration backoff(int failures) {
@@ -123,7 +155,7 @@ enum _Pass {
   /// 보낼 것이 없음
   done,
 
-  /// 세션 만료. 다시 시도하지 않는다
+  /// 세션 만료, 403·404처럼 다시 보내도 같은 거절. 다시 시도하지 않는다
   stop,
 
   /// 연결·서버 오류. 간격을 두고 다시 시도한다

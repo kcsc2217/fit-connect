@@ -199,4 +199,82 @@ void main() {
     // then
     expect((count, started.syncState), (1, SyncState.pending));
   });
+
+  test('무게 형식이 틀리면 기기에 저장하지 않고 예외를 던진다', () async {
+    // given
+    final container = deps().container();
+    final recorder = container.read(workoutRecorderProvider);
+    final started = await recorder.startSession();
+
+    // when
+    final adding = recorder.addSet(
+      sessionClientId: started.clientId,
+      exerciseId: 1,
+      exerciseOrder: 0,
+      setOrder: 0,
+      weightKg: '62.5kg',
+      reps: 10,
+    );
+
+    // then
+    await expectLater(adding, throwsArgumentError);
+    expect(
+      await container
+          .read(workoutStoreProvider)
+          .setsOfSession(started.clientId),
+      isEmpty,
+    );
+  });
+
+  test('RPE를 지우면 빈 값으로 저장된다', () async {
+    // given
+    final container = deps().container();
+    final recorder = container.read(workoutRecorderProvider);
+    final started = await recorder.startSession();
+    final added = await recorder.addSet(
+      sessionClientId: started.clientId,
+      exerciseId: 1,
+      exerciseOrder: 0,
+      setOrder: 0,
+      weightKg: '60',
+      reps: 10,
+      rpe: '8',
+    );
+
+    // when
+    await recorder.updateSet(added.clientId, clearRpe: true);
+
+    // then
+    expect(
+      (await container.read(workoutStoreProvider).findSet(added.clientId))?.rpe,
+      isNull,
+    );
+  });
+
+  test('같은 세트를 기다리지 않고 두 번 고쳐도 두 변경이 모두 남는다', () async {
+    // given
+    final container = deps().container();
+    final recorder = container.read(workoutRecorderProvider);
+    final started = await recorder.startSession();
+    final added = await recorder.addSet(
+      sessionClientId: started.clientId,
+      exerciseId: 1,
+      exerciseOrder: 0,
+      setOrder: 0,
+      weightKg: '60',
+      reps: 10,
+    );
+
+    // when: 무게 수정과 완료 체크가 거의 동시에 들어온다
+    await Future.wait([
+      recorder.updateSet(added.clientId, weightKg: '62.5'),
+      recorder.updateSet(added.clientId, completed: true),
+    ]);
+
+    // then
+    final saved = await container
+        .read(workoutStoreProvider)
+        .findSet(added.clientId);
+    expect((saved?.weightKg, saved?.completed), ('62.5', true));
+  });
 }

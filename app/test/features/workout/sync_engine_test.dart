@@ -327,4 +327,95 @@ void main() {
       (0, null, 2),
     );
   });
+
+  test('숫자로 바꿀 수 없는 세트는 실패로 표시하고 나머지는 보낸다', () async {
+    // given: 기기에 잘못된 RPE('')가 들어간 세트와 정상 세트
+    final deps = loggedIn();
+    deps.adapter.on('POST', syncPath, (req) => syncResults(req));
+    final container = deps.container();
+    final store = await storeOf(container);
+    await store.saveSession(session('s', syncState: SyncState.synced));
+    final broken = set('bad', 's');
+    await store.saveSet(
+      LocalSet(
+        clientId: broken.clientId,
+        sessionClientId: broken.sessionClientId,
+        exerciseId: broken.exerciseId,
+        exerciseOrder: broken.exerciseOrder,
+        setOrder: broken.setOrder,
+        weightKg: broken.weightKg,
+        reps: broken.reps,
+        rpe: '',
+        completed: broken.completed,
+        performedAt: broken.performedAt,
+        clientUpdatedAt: broken.clientUpdatedAt,
+      ),
+    );
+    await store.saveSet(set('good', 's', setOrder: 1));
+
+    // when
+    await syncNow(container);
+
+    // then
+    final bad = await store.findSet('bad');
+    expect(
+      (
+        bad?.syncState,
+        bad?.failReason,
+        (await store.findSet('good'))?.syncState,
+      ),
+      (SyncState.failed, 'INVALID_VALUE', SyncState.synced),
+    );
+  });
+
+  test('서버가 403이면 다시 시도하지 않는다', () async {
+    // given: 기록할 수 없는 회원 (탈퇴 등)
+    final deps = loggedIn();
+    deps.adapter.on(
+      'POST',
+      syncPath,
+      (_) => FakeResponse.problem(403, 'FORBIDDEN'),
+    );
+    final container = deps.container();
+    final store = await storeOf(container);
+    await store.saveSession(session('s'));
+
+    // when
+    await syncNow(container);
+
+    // then: 디바운스만 기다리고 재시도 간격은 없다
+    expect(
+      (
+        deps.adapter.count('POST', syncPath),
+        deps.delay.seconds,
+        (await store.findSession('s'))?.syncState,
+      ),
+      (1, '2', SyncState.pending),
+    );
+  });
+
+  test('세션이 실패로 표시된 세트가 세션을 못 찾으면 실패로 표시한다', () async {
+    // given: 세션은 값 오류로 이미 실패. 그 세트는 서버에서 영원히 세션을 못 찾는다
+    final deps = loggedIn();
+    deps.adapter.on(
+      'POST',
+      syncPath,
+      (req) =>
+          syncResults(req, overrides: {'s-1': ('FAILED', 'SESSION_NOT_FOUND')}),
+    );
+    final container = deps.container();
+    final store = await storeOf(container);
+    await store.saveSession(session('s', syncState: SyncState.failed));
+    await store.saveSet(set('s-1', 's'));
+
+    // when
+    await syncNow(container);
+
+    // then
+    final saved = await store.findSet('s-1');
+    expect(
+      (saved?.syncState, saved?.failReason),
+      (SyncState.failed, 'SESSION_NOT_FOUND'),
+    );
+  });
 }

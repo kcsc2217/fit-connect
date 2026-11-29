@@ -183,6 +183,7 @@ lib/
 - 운동 기록(012)은 기기 SQLite(sqflite)가 기준이다. 화면은 `WorkoutRecorder`만 부르고, 기록기는 기기에 "전송 대기"로 쓴 뒤 `SyncEngine.schedule()`만 한다. 서버로 보내는 것은 `SyncEngine`뿐이다 (한 번에 하나, 2초 모아서 100건씩, 실패하면 2→60초 간격).
   - 전송 완료(SYNCED)는 보낼 때의 `client_updated_at`이 그대로인 행만 바꾼다 (보내는 사이 고친 값을 묻지 않게). 수정 시각은 항상 이전보다 커지게 한다 (같으면 +1µs).
   - 시각은 UTC 마이크로초 정수, 무게·RPE는 소수 문자열로 저장한다. 스키마를 바꾸면 `workoutDbVersion`을 올리고 `onUpgrade`를 더한다.
+  - 기록기는 쓰기를 차례로 하고(`_serial`), 무게·횟수·RPE를 서버와 같은 범위로 검사한다. 전송 엔진은 연결 실패·5xx만 다시 시도하고, 400은 그 묶음을 실패로, 다른 4xx는 멈춘다.
   - 기기 기록의 주인(`meta.owner_user_id`, access 토큰의 sub)과 로그인 회원이 다르면 기기 기록을 지운다 (`WorkoutStore.claimOwner`).
   - 테스트는 `sqflite_common_ffi`의 메모리 DB(`TestDeps`가 기본으로 끼움)와 바로 끝나는 `FakeDelay`(`syncDelayProvider`)를 쓴다. 전송 엔진을 거치지 않을 테스트는 `CountingSyncEngine`으로 바꾼다.
 - 토큰 갱신은 `AuthInterceptor` + `TokenRefresher`만 한다. 동시에 만료돼도 갱신 요청은 한 번만 나간다 (refresh는 한 번만 쓸 수 있음). 다른 곳에서 `/auth/refresh`를 직접 부르지 않는다.

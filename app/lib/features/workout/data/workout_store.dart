@@ -424,11 +424,22 @@ final workoutStoreProvider = Provider<WorkoutStore>(
   (ref) => WorkoutStore(() => ref.read(workoutDatabaseProvider)),
 );
 
-/// 전송 대기 수 (세션 + 세트). 기록·전송 결과가 바뀔 때마다 다시 센다
-final pendingCountProvider = StreamProvider<int>((ref) async* {
+/// 전송 대기 수 (세션 + 세트). 기록·전송 결과가 바뀔 때마다 다시 센다.
+/// 변경 알림을 먼저 구독한 뒤 처음 개수를 센다: 세는 사이에 온 알림을 놓치지 않게 (리뷰 4).
+/// sqflite는 쿼리를 들어온 순서대로 처리하므로 개수도 순서대로 나온다
+final pendingCountProvider = StreamProvider<int>((ref) {
   final store = ref.watch(workoutStoreProvider);
-  yield await store.pendingCount();
-  await for (final _ in store.changes) {
-    yield await store.pendingCount();
+  final counts = StreamController<int>();
+  Future<void> emit() async {
+    final n = await store.pendingCount();
+    if (!counts.isClosed) counts.add(n);
   }
+
+  final subscription = store.changes.listen((_) => emit());
+  emit();
+  ref.onDispose(() {
+    subscription.cancel();
+    counts.close();
+  });
+  return counts.stream;
 });

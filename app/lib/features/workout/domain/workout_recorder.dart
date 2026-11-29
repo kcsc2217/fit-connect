@@ -24,8 +24,18 @@ class WorkoutRecorder {
   final Future<int?> Function() _currentUserId;
   final String Function() _newId;
 
+  /// 쓰기를 하나씩 차례로 한다. 같은 세트를 기다리지 않고 두 번 고치면 둘 다 같은 행을 읽고
+  /// 뒤의 저장이 앞의 변경을 덮어쓰기 때문이다 (리뷰 5)
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> _serial<T>(Future<T> Function() action) {
+    final result = _tail.then((_) => action());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   /// 자유 기록으로 운동을 시작한다. 기기 기록의 주인을 지금 회원으로 정한다 (다른 회원 기록이면 지움)
-  Future<LocalSession> startSession() async {
+  Future<LocalSession> startSession() => _serial(() async {
     final userId = await _currentUserId();
     if (userId != null) await _store.claimOwner(userId);
     final now = _now();
@@ -37,7 +47,7 @@ class WorkoutRecorder {
     await _store.saveSession(session);
     _engine.schedule();
     return session;
-  }
+  });
 
   /// 새 세트 줄의 기본값 (FR-28): 같은 세션의 앞 세트 → 그 종목의 지난 기록 → 빈 값
   Future<SetDefaults> defaultsFor(
@@ -55,7 +65,8 @@ class WorkoutRecorder {
         : SetDefaults(weightKg: last.weightKg, reps: last.reps);
   }
 
-  /// 세트를 추가한다. 무게·RPE는 소수 문자열 ("62.5")
+  /// 세트를 추가한다. 무게·RPE는 소수 문자열 ("62.5").
+  /// 형식이 틀리면 저장하지 않고 ArgumentError로 실패한 Future를 돌려준다 (화면이 먼저 막는다. 서버로 못 보낼 값이 기기에 쌓이지 않게)
   Future<LocalSet> addSet({
     required String sessionClientId,
     required int exerciseId,
@@ -66,44 +77,53 @@ class WorkoutRecorder {
     String? rpe,
     bool completed = false,
   }) async {
-    final now = _now();
-    final set = LocalSet(
-      clientId: _newId(),
-      sessionClientId: sessionClientId,
-      exerciseId: exerciseId,
-      exerciseOrder: exerciseOrder,
-      setOrder: setOrder,
-      weightKg: weightKg,
-      reps: reps,
-      rpe: rpe,
-      completed: completed,
-      performedAt: now,
-      clientUpdatedAt: now,
-    );
-    await _store.saveSet(set);
-    _engine.schedule();
-    return set;
+    _checkSet(weightKg: weightKg, reps: reps, rpe: rpe);
+    return _serial(() async {
+      final now = _now();
+      final set = LocalSet(
+        clientId: _newId(),
+        sessionClientId: sessionClientId,
+        exerciseId: exerciseId,
+        exerciseOrder: exerciseOrder,
+        setOrder: setOrder,
+        weightKg: weightKg,
+        reps: reps,
+        rpe: rpe,
+        completed: completed,
+        performedAt: now,
+        clientUpdatedAt: now,
+      );
+      await _store.saveSet(set);
+      _engine.schedule();
+      return set;
+    });
   }
 
-  /// 세트를 고친다 (무게·횟수·RPE·완료 체크). 완료로 바꾸면 수행 시각을 지금으로
+  /// 세트를 고친다 (무게·횟수·RPE·완료 체크). 완료로 바꾸면 수행 시각을 지금으로.
+  /// RPE를 비우려면 [clearRpe] (null은 "바꾸지 않음"이라서)
   Future<LocalSet> updateSet(
     String clientId, {
     String? weightKg,
     int? reps,
     String? rpe,
+    bool clearRpe = false,
     bool? completed,
-  }) => _changeSet(clientId, (s, updatedAt) {
-    final nowCompleted = completed ?? s.completed;
-    return _copySet(
-      s,
-      weightKg: weightKg ?? s.weightKg,
-      reps: reps ?? s.reps,
-      rpe: rpe ?? s.rpe,
-      completed: nowCompleted,
-      performedAt: nowCompleted && !s.completed ? updatedAt : s.performedAt,
-      clientUpdatedAt: updatedAt,
-    );
-  });
+  }) async {
+    _checkSet(weightKg: weightKg, reps: reps, rpe: rpe);
+    return _changeSet(clientId, (s, updatedAt) {
+      final nowCompleted = completed ?? s.completed;
+      return _copySet(
+        s,
+        weightKg: weightKg ?? s.weightKg,
+        reps: reps ?? s.reps,
+        rpe: rpe ?? s.rpe,
+        clearRpe: clearRpe,
+        completed: nowCompleted,
+        performedAt: nowCompleted && !s.completed ? updatedAt : s.performedAt,
+        clientUpdatedAt: updatedAt,
+      );
+    });
+  }
 
   /// 세트를 지운다. 행은 남기고 삭제 표시를 보낸다 (tombstone)
   Future<void> deleteSet(String clientId) => _changeSet(
@@ -115,7 +135,7 @@ class WorkoutRecorder {
   Future<LocalSession> finishSession(
     String clientId, {
     String? conditionNote,
-  }) async {
+  }) => _serial(() async {
     final s = await _store.findSession(clientId);
     if (s == null) throw StateError('기기에 없는 세션: $clientId');
     final updatedAt = _nextUpdatedAt(s.clientUpdatedAt);
@@ -130,7 +150,7 @@ class WorkoutRecorder {
     await _store.saveSession(finished);
     _engine.schedule();
     return finished;
-  }
+  });
 
   /// 완료 화면 요약: 완료되고 지우지 않은 세트만. 볼륨 = Σ 무게 × 횟수
   Future<SessionSummary> summary(String sessionClientId) async {
@@ -156,13 +176,29 @@ class WorkoutRecorder {
   Future<LocalSet> _changeSet(
     String clientId,
     LocalSet Function(LocalSet current, DateTime updatedAt) change,
-  ) async {
+  ) => _serial(() async {
     final s = await _store.findSet(clientId);
     if (s == null) throw StateError('기기에 없는 세트: $clientId');
     final changed = change(s, _nextUpdatedAt(s.clientUpdatedAt));
     await _store.saveSet(changed);
     _engine.schedule();
     return changed;
+  });
+
+  // 서버 검증(SyncItemValidator)과 같은 범위: 무게 0~999.99(소수 둘째 자리), 반복 1~999, RPE 1~10(0.5 단위)
+  static final _weight = RegExp(r'^\d{1,3}(\.\d{1,2})?$');
+  static final _rpe = RegExp(r'^([1-9](\.[05])?|10(\.0)?)$');
+
+  static void _checkSet({String? weightKg, int? reps, String? rpe}) {
+    if (weightKg != null && !_weight.hasMatch(weightKg)) {
+      throw ArgumentError.value(weightKg, 'weightKg', '0~999.99, 소수 둘째 자리까지');
+    }
+    if (reps != null && (reps < 1 || reps > 999)) {
+      throw ArgumentError.value(reps, 'reps', '1~999');
+    }
+    if (rpe != null && !_rpe.hasMatch(rpe)) {
+      throw ArgumentError.value(rpe, 'rpe', '1~10, 0.5 단위');
+    }
   }
 
   DateTime _now() => _clock().toUtc();
@@ -181,6 +217,7 @@ class WorkoutRecorder {
     String? weightKg,
     int? reps,
     String? rpe,
+    bool clearRpe = false,
     bool? completed,
     bool? deleted,
     DateTime? performedAt,
@@ -193,7 +230,7 @@ class WorkoutRecorder {
     setOrder: s.setOrder,
     weightKg: weightKg ?? s.weightKg,
     reps: reps ?? s.reps,
-    rpe: rpe ?? s.rpe,
+    rpe: clearRpe ? null : rpe ?? s.rpe,
     completed: completed ?? s.completed,
     deleted: deleted ?? s.deleted,
     performedAt: performedAt ?? s.performedAt,
