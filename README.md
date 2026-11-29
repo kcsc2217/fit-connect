@@ -114,3 +114,8 @@ cd app && TZ=Asia/Seoul flutter test
 | [docs/workflow.md](docs/workflow.md) | 개발 작업 절차 (AI 개발 체계) |
 | [docs/ai-log.md](docs/ai-log.md) | AI 개발 기록 (작업 시간, 훅이 잡은 오류, 리뷰 지적) |
 | [CLAUDE.md](CLAUDE.md) | 코드 규칙, 개발 명령어, 로컬 환경 |
+
+## 데이터 출처
+
+- 초기 종목 사전과 종목 사진: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense, 퍼블릭 도메인). 사진은 `python3 scripts/fetch_exercise_images.py`로 받아 `app/assets/exercises/<종목 code>.jpg`에 둔다.
+- 한글 글꼴: Pretendard (SIL OFL 1.1)
