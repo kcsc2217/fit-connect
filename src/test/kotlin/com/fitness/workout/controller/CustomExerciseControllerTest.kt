@@ -12,10 +12,8 @@ import com.fitness.support.IntegrationTest
 import com.fitness.support.WorkoutFixtures
 import com.fitness.user.security.JwtProvider
 import com.fitness.workout.repository.ExerciseRepository
-import com.fitness.workout.service.CustomExerciseService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.redisson.api.RedissonClient
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.MockMvc
 import java.util.UUID
@@ -27,7 +25,6 @@ class CustomExerciseControllerTest @Autowired constructor(
     private val objectMapper: ObjectMapper,
     private val jwtProvider: JwtProvider,
     private val exerciseRepository: ExerciseRepository,
-    private val redissonClient: RedissonClient,
 ) {
 
     private val bench: Long by lazy { exerciseRepository.findByCode("BENCH_PRESS")!!.id!! }
@@ -36,12 +33,7 @@ class CustomExerciseControllerTest @Autowired constructor(
 
     private fun newMember(): Member {
         val access = mockMvc.loginAsDev(objectMapper).accessToken
-        return Member(access, jwtProvider.userIdOf(access).also(::clearRateLimit))
-    }
-
-    // 테스트 DB는 실행마다 비워져 회원 id가 다시 쓰이지만 Redis 속도 제한 키는 남아 있다 (운영은 id를 다시 쓰지 않는다)
-    private fun clearRateLimit(userId: Long) {
-        redissonClient.getRateLimiter(CustomExerciseService.rateKey(userId)).delete()
+        return Member(access, jwtProvider.userIdOf(access))
     }
 
     private fun ownedCount(userId: Long): Long = exerciseRepository.countByOwnerUserId(userId)

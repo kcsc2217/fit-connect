@@ -47,4 +47,4 @@ fitness:
     # 사용자 종목 추가 (FR-26, 계획 014)
     custom-exercise:
       max-active: 100       # 회원당 활성 종목 상한
-      rate-per-minute: 10   # 회원당 만들기 요청 (Redis 속도 제한)
+      rate-per-minute: 10   # 회원당 1분에 만들 수 있는 종목 수 (DB에서 셈)

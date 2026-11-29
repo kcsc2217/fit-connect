@@ -114,8 +114,9 @@ com.fitness
 - 초기 종목 사전은 `docs/data/*.csv`(free-exercise-db에서 고른 종목)가 원본이다. 바꿀 때는 CSV를 고치고 `python3 scripts/generate_exercise_seed.py`로 `V3__seed_exercises.sql`을 다시 만든다 (운영 적용 후에는 새 버전으로 추가). 로컬은 `application-local.yml`의 `spring.sql.init`이 같은 V3 파일을 실행한다. 운영 배포 후 종목을 V4 이후로 추가하면 `spring.sql.init.data-locations`에도 그 파일을 추가해야 로컬에 반영된다. `ExerciseSeedTest`가 DB 내용을 CSV와 통째로 비교한다.
 - 맨몸 종목은 `exercise_equipment` 행이 없다 (장비와 관계없이 항상 후보). 종목 조회는 다른 모듈에서 `ExerciseService`를 통해서만 한다.
 - 회원이 만든 종목(014)은 같은 `exercise` 테이블에 `owner_user_id`로 둔다. **회원에게 보이는 종목 조회는 모두 `owner_user_id IS NULL OR owner_user_id = :userId` 조건을 건다** (빠뜨리면 남의 종목이 보이고 기록된다). 그래서 `ExerciseService`의 조회·후보·활성 id는 회원 id를 받는다.
-  - 만들기는 락 없이 DB 유니크 `(owner_user_id, client_id)`·`(owner_user_id, name_key)`로 재시도·같은 이름을 막고, 위반하면 이긴 쪽 기준으로 응답한다. 활성 100개 상한은 대략적인 선이다 (동시 요청 시 조금 넘을 수 있음). 횟수는 Redisson `RRateLimiter`(회원당 분당 10회)로 막는다.
-  - 통합 테스트가 만든 회원 종목은 롤백되지 않으므로 `ExerciseSeedTest`는 공용 종목만 CSV와 비교한다. 속도 제한 키는 테스트 DB의 회원 id가 실행마다 다시 쓰여 이전 실행 횟수가 남으므로, 테스트는 새 회원마다 `getRateLimiter(CustomExerciseService.rateKey(id)).delete()`로 지운다.
+  - 만들기는 락 없이 DB 유니크 `(owner_user_id, client_id)`·`(owner_user_id, name_key)`로 재시도·같은 이름을 막고, 위반하면 이긴 쪽 기준으로 응답한다. 활성 100개 상한은 대략적인 선이다 (동시 요청 시 조금 넘을 수 있음). 속도 제한(회원당 1분에 10개)은 Redis가 아니라 DB에서 "최근 1분 동안 만든 행 수"를 세어, 행을 만들기 직전에 확인한다.
+  - 통합 테스트가 만든 회원 종목은 롤백되지 않으므로 `ExerciseSeedTest`는 공용 종목만 CSV와 비교한다.
+  - Redis에 회원 id로 키를 만드는 기능은 테스트에서 주의한다: 테스트 DB는 실행마다 비워져 회원 id가 다시 쓰이는데 Redis 키는 남아 있어, 새 회원이 이전 실행의 값을 물려받는다.
 
 ## 테스트 작성 규칙
 

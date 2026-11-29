@@ -5,6 +5,7 @@ import com.fitness.workout.domain.BodyPart
 import com.fitness.workout.domain.Exercise
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -66,4 +67,7 @@ interface ExerciseRepository : JpaRepository<Exercise, Long> {
 
     // 회원이 만든 종목 수 (지운 종목 포함)
     fun countByOwnerUserId(ownerUserId: Long): Long
+
+    // 만들기 속도 제한: 최근 만든 행 수 (지운 종목 포함)
+    fun countByOwnerUserIdAndCreatedAtAfter(ownerUserId: Long, since: Instant): Long
 }

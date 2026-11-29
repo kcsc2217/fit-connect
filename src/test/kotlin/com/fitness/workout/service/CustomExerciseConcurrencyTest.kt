@@ -12,7 +12,6 @@ import com.fitness.workout.repository.ExerciseRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import org.redisson.api.RedissonClient
 import org.springframework.beans.factory.annotation.Autowired
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -30,7 +29,6 @@ class CustomExerciseConcurrencyTest @Autowired constructor(
     private val authService: AuthService,
     private val jwtProvider: JwtProvider,
     private val exerciseRepository: ExerciseRepository,
-    private val redissonClient: RedissonClient,
 ) {
 
     private val pool = Executors.newFixedThreadPool(THREADS)
@@ -40,10 +38,8 @@ class CustomExerciseConcurrencyTest @Autowired constructor(
         pool.shutdownNow()
     }
 
-    // 테스트 DB는 실행마다 비워져 회원 id가 다시 쓰이지만 Redis 속도 제한 키는 남아 있어 지운다
     private fun newUserId(): Long =
         jwtProvider.userIdOf(authService.login(LoginRequest(AuthProvider.DEV, uniqueDevId())).accessToken)
-            .also { redissonClient.getRateLimiter(CustomExerciseService.rateKey(it)).delete() }
 
     private fun <T> runTogether(tasks: List<() -> T>): List<Result<T>> {
         val start = CountDownLatch(1)
