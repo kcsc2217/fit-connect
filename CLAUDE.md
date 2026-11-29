@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 내 신체 정보와 운동 기록을 아는 AI 트레이너가 매일 오늘의 운동·식단을 짜서 알려주는 앱의 백엔드. 요구사항은 `docs/prd.md`(v2), DB는 `docs/db-schema.md`가 기준이다.
 
-> **진행 상황:** 엔티티 재구성(`docs/plans/001`~`004`)으로 모든 모듈(user, workout, routine, notification, llm, challenge, analytics)의 엔티티와 마이그레이션(V1~V5)을 만들었다. 공통 에러 응답(005)과 인증 1-A(006: JWT 발급·갱신·로그아웃, 내 정보 조회)와 1-B(007: 카카오·구글 id_token 검증)까지 구현했다. 008로 `app/`에 Flutter 앱 뼈대(로그인 → 내 정보, 아래 "앱")를 만들었고, 카카오·구글 실제 로그인을 시뮬레이터에서 확인했다. 온보딩(`docs/specs/onboarding.md`)은 서버 009(프로필 제출·조회 API)와 앱 010(3단계 입력 화면)으로 구현했다. 운동 기록(`docs/specs/workout-logging.md`)은 서버 011(묶음 동기화·종목 조회 API)과 앱 012(화면 없이 기기 저장소·자동 전송·종목 사전), 앱 013(종목 고르기·세트 기록·휴식 타이머·완료 화면)까지 구현했다. 다음은 사용자 종목 추가(FR-26, PRD v2.2에서 1차로)다.
+> **진행 상황:** 엔티티 재구성(`docs/plans/001`~`004`)으로 모든 모듈(user, workout, routine, notification, llm, challenge, analytics)의 엔티티와 마이그레이션(V1~V5)을 만들었다. 공통 에러 응답(005)과 인증 1-A(006: JWT 발급·갱신·로그아웃, 내 정보 조회)와 1-B(007: 카카오·구글 id_token 검증)까지 구현했다. 008로 `app/`에 Flutter 앱 뼈대(로그인 → 내 정보, 아래 "앱")를 만들었고, 카카오·구글 실제 로그인을 시뮬레이터에서 확인했다. 온보딩(`docs/specs/onboarding.md`)은 서버 009(프로필 제출·조회 API)와 앱 010(3단계 입력 화면)으로 구현했다. 운동 기록(`docs/specs/workout-logging.md`)은 서버 011(묶음 동기화·종목 조회 API)과 앱 012(화면 없이 기기 저장소·자동 전송·종목 사전), 앱 013(종목 고르기·세트 기록·휴식 타이머·완료 화면)까지 구현했다. 사용자 종목 추가(`docs/specs/custom-exercise.md`, FR-26)는 서버 014(만들기·지우기 API, 조회·동기화·후보에 "공용 + 내 종목")까지 구현했다. 다음은 앱 015(종목 추가 화면)다.
 
 ## 아키텍처 원칙
 - 숫자(무게·세트·반복 수·칼로리)는 서버 규칙이 계산한다. LLM은 종목 구성·순서·문구만 만든다.
@@ -79,7 +79,7 @@ com.fitness
 │   ├── type/            # 여러 모듈이 같이 쓰는 값 (Equipment 등)
 │   └── exception/       # GlobalExceptionHandler, BusinessException, ErrorCode (에러 응답 형식은 ADR 0003)
 ├── user/                # 소셜 로그인, JWT, 온보딩 프로필, 장비, 기기 토큰   ← 인증 1-A·1-B, 온보딩 프로필(009) 구현됨
-├── workout/             # 종목 사전, 세션·세트 기록, 오프라인 동기화, PR·주간 볼륨   ← 후보 종목 조회, 묶음 동기화·종목 조회 API(011) 구현됨
+├── workout/             # 종목 사전, 세션·세트 기록, 오프라인 동기화, PR·주간 볼륨   ← 후보 종목 조회, 묶음 동기화·종목 조회 API(011), 사용자 종목 만들기·지우기(014) 구현됨
 ├── routine/             # 오늘의 운동 생성 (서버 규칙 + LLM), 기본 루틴 대체   ← 엔티티 구현됨
 ├── notification/        # 알림 예약, FCM 푸시, 발송 기록   ← 엔티티 구현됨
 ├── llm/                 # LLM 클라이언트, 프롬프트 버전, 호출 로그, 재시도·대체   ← 엔티티 구현됨
@@ -114,6 +114,10 @@ com.fitness
 - 초기 종목 사전은 `docs/data/*.csv`(free-exercise-db에서 고른 종목)가 원본이다. 바꿀 때는 CSV를 고치고 `python3 scripts/generate_exercise_seed.py`로 `V3__seed_exercises.sql`을 다시 만든다 (운영 적용 후에는 새 버전으로 추가). 로컬은 `application-local.yml`의 `spring.sql.init`이 같은 V3 파일을 실행한다. 운영 배포 후 종목을 V4 이후로 추가하면 `spring.sql.init.data-locations`에도 그 파일을 추가해야 로컬에 반영된다. `ExerciseSeedTest`가 DB 내용을 CSV와 통째로 비교한다.
 - 종목 사진은 앱 에셋 `app/assets/exercises/<code>.jpg`(free-exercise-db의 시작 자세 사진, 가로 240px)다. CSV에 종목을 더하면 `python3 scripts/fetch_exercise_images.py`(macOS `sips` 사용)로 받는다. 앱 `exercise_thumb_test`가 CSV의 모든 종목 사진이 에셋에 있는지 확인한다. 사진이 없는 종목(사용자 종목 등)은 `ExerciseThumb`가 운동 아이콘을 보여 준다.
 - 맨몸 종목은 `exercise_equipment` 행이 없다 (장비와 관계없이 항상 후보). 종목 조회는 다른 모듈에서 `ExerciseService`를 통해서만 한다.
+- 회원이 만든 종목(014)은 같은 `exercise` 테이블에 `owner_user_id`로 둔다. **회원에게 보이는 종목 조회는 모두 `owner_user_id IS NULL OR owner_user_id = :userId` 조건을 건다** (빠뜨리면 남의 종목이 보이고 기록된다). 그래서 `ExerciseService`의 조회·후보·활성 id는 회원 id를 받는다.
+  - 만들기는 락 없이 DB 유니크 `(owner_user_id, client_id)`·`(owner_user_id, name_key)`로 재시도·같은 이름을 막고, 위반하면 이긴 쪽 기준으로 응답한다. 활성 100개 상한은 대략적인 선이다 (동시 요청 시 조금 넘을 수 있음). 속도 제한(회원당 1분에 10개)은 Redis가 아니라 DB에서 "최근 1분 동안 만든 행 수"를 세어, 행을 만들기 직전에 확인한다.
+  - 통합 테스트가 만든 회원 종목은 롤백되지 않으므로 `ExerciseSeedTest`는 공용 종목만 CSV와 비교한다.
+  - Redis에 회원 id로 키를 만드는 기능은 테스트에서 주의한다: 테스트 DB는 실행마다 비워져 회원 id가 다시 쓰이는데 Redis 키는 남아 있어, 새 회원이 이전 실행의 값을 물려받는다.
 
 ## 테스트 작성 규칙
 

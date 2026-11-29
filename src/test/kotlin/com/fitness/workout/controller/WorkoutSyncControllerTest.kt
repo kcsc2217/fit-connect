@@ -252,6 +252,55 @@ class WorkoutSyncControllerTest @Autowired constructor(
     }
 
     @Test
+    fun `내 종목으로 새 세트를 동기화하면 저장된다`() {
+        // given
+        val access = newAccess()
+        val userId = jwtProvider.userIdOf(access)
+        val mine = exerciseRepository.save(WorkoutFixtures.customExercise(userId, "TEST_SYNC_MINE_$userId")).id!!
+        val s = session()
+        val t = set(s.clientId, mine)
+
+        // when
+        val response = mockMvc.sync(objectMapper, access, SyncRequest(listOf(s), listOf(t)))
+
+        // then
+        assertThat(response.resultOf(t.clientId)["outcome"].asText()).isEqualTo("APPLIED")
+    }
+
+    @Test
+    fun `남의 종목으로 새 세트를 동기화하면 UNKNOWN_EXERCISE로 실패한다`() {
+        // given
+        val otherId = jwtProvider.userIdOf(newAccess())
+        val others = exerciseRepository.save(WorkoutFixtures.customExercise(otherId, "TEST_SYNC_OTHER_$otherId")).id!!
+        val s = session()
+        val t = set(s.clientId, others)
+
+        // when
+        val response = mockMvc.sync(objectMapper, newAccess(), SyncRequest(listOf(s), listOf(t)))
+
+        // then
+        assertThat(response.resultOf(t.clientId)["reason"].asText()).isEqualTo("UNKNOWN_EXERCISE")
+    }
+
+    @Test
+    fun `지운 종목으로 새 세트를 동기화하면 UNKNOWN_EXERCISE로 실패한다`() {
+        // given
+        val access = newAccess()
+        val userId = jwtProvider.userIdOf(access)
+        val deleted = exerciseRepository.save(
+            WorkoutFixtures.customExercise(userId, "TEST_SYNC_DELETED_$userId", active = false),
+        ).id!!
+        val s = session()
+        val t = set(s.clientId, deleted)
+
+        // when
+        val response = mockMvc.sync(objectMapper, access, SyncRequest(listOf(s), listOf(t)))
+
+        // then
+        assertThat(response.resultOf(t.clientId)["reason"].asText()).isEqualTo("UNKNOWN_EXERCISE")
+    }
+
+    @Test
     fun `반복 수가 0이면 INVALID_VALUE로 실패한다`() {
         // given
         val s = session()

@@ -32,7 +32,7 @@ class ExerciseServiceTest @Autowired constructor(
         val inactive = exerciseRepository.save(WorkoutFixtures.exercise("TEST_INACTIVE", active = false))
 
         // when
-        val codes = exerciseService.findAllActive().map { it.code }
+        val codes = exerciseService.findAllActive(USER).map { it.code }
 
         // then
         assertThat(codes).doesNotContain(inactive.code)
@@ -45,7 +45,7 @@ class ExerciseServiceTest @Autowired constructor(
         val barbellAndBench = save("TEST_BARBELL_BENCH", Equipment.BARBELL, Equipment.BENCH)
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
 
         // then
         assertThat(candidates.map { it.code })
@@ -59,7 +59,7 @@ class ExerciseServiceTest @Autowired constructor(
         val inactive = save("TEST_INACTIVE", Equipment.BARBELL, active = false)
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
 
         // then
         assertThat(candidates.map { it.code }).doesNotContain(inactive.code)
@@ -72,7 +72,7 @@ class ExerciseServiceTest @Autowired constructor(
         val barbell = save("TEST_NEEDS_BARBELL", Equipment.BARBELL)
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), emptyList())
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), emptyList())
 
         // then
         assertThat(candidates.map { it.code })
@@ -86,7 +86,7 @@ class ExerciseServiceTest @Autowired constructor(
         save("TEST_ANY_PART", Equipment.BARBELL)
 
         // when
-        val candidates = exerciseService.findCandidates(emptyList(), listOf(Equipment.BARBELL))
+        val candidates = exerciseService.findCandidates(USER, emptyList(), listOf(Equipment.BARBELL))
 
         // then
         assertThat(candidates).isEmpty()
@@ -98,7 +98,7 @@ class ExerciseServiceTest @Autowired constructor(
         val bodyweight = save("TEST_BODYWEIGHT_WITH_GEAR")
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
 
         // then
         assertThat(candidates.map { it.code }).contains(bodyweight.code)
@@ -110,7 +110,7 @@ class ExerciseServiceTest @Autowired constructor(
         val back = save("TEST_BACK_BARBELL", Equipment.BARBELL, bodyPart = BodyPart.BACK)
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), listOf(Equipment.BARBELL))
 
         // then
         assertThat(candidates.map { it.code }).doesNotContain(back.code)
@@ -122,7 +122,7 @@ class ExerciseServiceTest @Autowired constructor(
         val backBodyweight = save("TEST_BACK_BODYWEIGHT", bodyPart = BodyPart.BACK)
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), emptyList())
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), emptyList())
 
         // then
         assertThat(candidates.map { it.code }).doesNotContain(backBodyweight.code)
@@ -134,10 +134,23 @@ class ExerciseServiceTest @Autowired constructor(
         val inactiveBodyweight = save("TEST_INACTIVE_BODYWEIGHT", active = false)
 
         // when
-        val candidates = exerciseService.findCandidates(listOf(BodyPart.CHEST), emptyList())
+        val candidates = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), emptyList())
 
         // then
         assertThat(candidates.map { it.code }).doesNotContain(inactiveBodyweight.code)
+    }
+
+    @Test
+    fun `후보 종목에 내 종목은 들어가고 남의 종목은 빠진다`() {
+        // given: 회원 종목은 장비 행이 없어 맨몸 종목처럼 다뤄진다
+        val mine = exerciseRepository.saveAndFlush(WorkoutFixtures.customExercise(USER, "TEST_U_MINE"))
+        val others = exerciseRepository.saveAndFlush(WorkoutFixtures.customExercise(OTHER, "TEST_U_OTHERS"))
+
+        // when
+        val codes = exerciseService.findCandidates(USER, listOf(BodyPart.CHEST), listOf(Equipment.BARBELL)).map { it.code }
+
+        // then
+        assertThat((mine.code in codes) to (others.code in codes)).isEqualTo(true to false)
     }
 
     private fun save(
@@ -149,5 +162,11 @@ class ExerciseServiceTest @Autowired constructor(
         val exercise = exerciseRepository.saveAndFlush(WorkoutFixtures.exercise(code, bodyPart = bodyPart, active = active))
         equipments.forEach { exerciseEquipmentRepository.saveAndFlush(ExerciseEquipment(ExerciseEquipmentId(exercise.id!!, it))) }
         return exercise
+    }
+
+    companion object {
+        // 저장소 테스트라 회원 행 없이 id만 쓴다 (exercise.owner_user_id는 FK가 없다)
+        const val USER = 900_001L
+        const val OTHER = 900_002L
     }
 }

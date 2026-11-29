@@ -30,7 +30,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     // 우리 코드가 던진 예외: ErrorCode의 상태와 detail을 그대로 쓴다
     @ExceptionHandler(BusinessException::class)
     fun handleBusiness(e: BusinessException, request: HttpServletRequest): ResponseEntity<ProblemDetail> =
-        respond(problem(e.errorCode, e.message, request.requestURI))
+        respond(problem(e.errorCode, e.message, request.requestURI).apply { e.properties.forEach(::setProperty) })
 
     // 서비스 검증 실패: @Valid 실패와 같은 모양(errors[{field, message}])으로 준다
     @ExceptionHandler(InvalidInputException::class)

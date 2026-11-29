@@ -343,8 +343,14 @@ FCM 푸시 토큰. 한 사용자가 여러 기기를 쓸 수 있다.
 | active | BOOLEAN | NOT NULL | 비활성 종목은 후보에서 제외 |
 | source_id | VARCHAR(100) | NULL | free-exercise-db 원본 ID (자세 설명·이미지 연결용) |
 
-- 유니크: `(code)`
-- 인덱스: `(body_part, active)`
+| owner_user_id | BIGINT | NULL | NULL이면 공용, 값이 있으면 그 회원 전용 (FR-26, V7). FK 없음 |
+| client_id | BINARY(16) | NULL | 앱이 만든 UUID (만들기 재시도 판별) |
+| name_key | VARCHAR(50) | NULL | 정규화한 이름 (같은 이름 판별). 지우면 NULL |
+| similar_exercise_id | BIGINT | NULL, FK → exercise.id | 비슷한 공용 종목 (사진·분류) |
+
+- 유니크: `(code)`, `(owner_user_id, client_id)`, `(owner_user_id, name_key)` (공용 종목은 NULL이라 걸리지 않음)
+- 인덱스: `(body_part, active)`, `(owner_user_id, active)`
+- 회원 종목: `code = U + 무작위 32자리`, `name_en = name_ko`, `min_level = BEGINNER`, 휴식 복합 120·단일 90초, 장비 행 없음(항상 후보). 지우면 `active = false` + `name_key = NULL` (행은 남아 지난 기록 유효). 회원에게 보이는 조회는 모두 `owner_user_id IS NULL OR owner_user_id = :userId` 조건 (계획 014)
 - 초기 데이터: free-exercise-db에서 고른 65개(`docs/data/exercises.csv`), Flyway 마이그레이션(V3)으로 삽입. 맨몸 종목은 exercise_equipment 행 없음
 
 #### exercise_equipment
@@ -616,7 +622,7 @@ ShedLock 라이브러리가 정한 형식을 그대로 사용.
 | 3차 | challenge_check_in, badge, user_badge |
 | 확장 | point_ledger, challenge_proof, pose_analysis, proof_report |
 
-- **컬럼 추가 예정 (PRD FR-26 사용자 종목 추가, v2.2에서 1차로, 운동 기록 바로 다음):** `exercise.owner_user_id BIGINT NULL` + 인덱스. NULL이면 공용 종목, 값이 있으면 그 사용자 전용. 별도 테이블 대신 같은 테이블에 두어 `workout_set`·`personal_record`·`routine_item`의 `exercise_id` 참조를 그대로 쓴다. 후보 조회에 `owner_user_id IS NULL OR owner_user_id = :userId` 조건 추가. 사용자 종목의 `code`는 서버가 생성한다(예: `U{userId}_{순번}`).
+- **사용자 종목 (FR-26, V7로 추가됨):** 3.2 `exercise`의 회원 종목 컬럼 참고.
 
 ---
 

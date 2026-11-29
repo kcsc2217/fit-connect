@@ -24,7 +24,7 @@ class ExerciseSeedTest @Autowired constructor(
         val expected = readCsv("docs/data/exercises.csv").map { it[0] }.toSet()
 
         // when: 전부 엔티티로 읽는다 (enum 값에 오타가 있으면 여기서 실패)
-        val actual = exerciseRepository.findAll().map { it.code }.toSet()
+        val actual = publicExercises().map { it.code }.toSet()
 
         // then
         assertThat(actual).isEqualTo(expected)
@@ -34,7 +34,7 @@ class ExerciseSeedTest @Autowired constructor(
     fun `초기 필요 장비는 CSV와 정확히 같다`() {
         // given
         val expected = readCsv("docs/data/exercise_equipment.csv").map { it[0] to it[1] }.toSet()
-        val codeById = exerciseRepository.findAll().associate { it.id!! to it.code }
+        val codeById = publicExercises().associate { it.id!! to it.code }
 
         // when
         val actual = exerciseEquipmentRepository.findAll()
@@ -50,13 +50,16 @@ class ExerciseSeedTest @Autowired constructor(
         // given: 테스트 DB는 시작할 때 V3까지 마이그레이션된다
 
         // when
-        val bodyParts = exerciseRepository.findAll().map { it.bodyPart }.toSet()
+        val bodyParts = publicExercises().map { it.bodyPart }.toSet()
 
         // then
         assertThat(bodyParts).containsExactlyInAnyOrder(*BodyPart.entries.toTypedArray())
     }
 
     // 테스트는 프로젝트 루트에서 실행된다. 첫 줄(헤더)은 건너뛴다. 값에 쉼표가 없는 단순 CSV만 다룬다
+    // 회원 종목(계획 014)은 빼고 본다: 통합 테스트는 롤백하지 않아 회원 종목이 남는다
+    private fun publicExercises() = exerciseRepository.findAll().filter { it.ownerUserId == null }
+
     private fun readCsv(path: String): List<List<String>> =
         File(path).readLines().drop(1).filter { it.isNotBlank() }.map { it.split(",") }
 }
