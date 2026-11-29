@@ -1,5 +1,7 @@
 package com.fitness.workout.service
 
+import com.fitness.common.exception.BusinessException
+import com.fitness.common.exception.ErrorCode
 import com.fitness.support.AuthTestSupport.uniqueDevId
 import com.fitness.support.AuthTestSupport.userIdOf
 import com.fitness.support.CustomExerciseTestSupport.createRequest
@@ -49,16 +51,20 @@ class CustomExerciseConcurrencyTest @Autowired constructor(
     }
 
     @Test
-    fun `같은 이름을 동시에 10번 만들면 하나만 생긴다`() {
+    fun `같은 이름을 동시에 10번 만들면 하나만 생기고 나머지는 그 종목 id와 함께 409를 받는다`() {
         // given
         val userId = newUserId()
         val tasks = List(THREADS) { { customExerciseService.create(userId, createRequest("동시 머신 프레스")) } }
 
         // when
-        runTogether(tasks)
+        val results = runTogether(tasks)
 
-        // then
-        assertThat(exerciseRepository.countByOwnerUserId(userId)).isEqualTo(1L)
+        // then: 진 요청이 500(다시 던진 유니크 위반·데드락)이 아니라 409 + 이긴 종목 id를 받아야 한다 (리뷰 1)
+        val createdId = results.single { it.isSuccess }.getOrThrow().id
+        val losers = results.mapNotNull { it.exceptionOrNull() }.map { e ->
+            (e as? BusinessException)?.let { "${it.errorCode}:${it.properties["existingExerciseId"]}" } ?: e.javaClass.simpleName
+        }
+        assertThat(losers).hasSize(THREADS - 1).containsOnly("${ErrorCode.CUSTOM_EXERCISE_DUPLICATE}:$createdId")
     }
 
     @Test
