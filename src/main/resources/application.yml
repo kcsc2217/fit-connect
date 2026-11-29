@@ -43,3 +43,8 @@ fitness:
       audiences: ${KAKAO_APP_KEYS:}      # 카카오 앱 키 (SDK를 초기화한 키)
     google:
       audiences: ${GOOGLE_CLIENT_IDS:}   # 구글 OAuth 클라이언트 ID (앱이 id_token을 받을 때 쓰는 것)
+  workout:
+    # 사용자 종목 추가 (FR-26, 계획 014)
+    custom-exercise:
+      max-active: 100       # 회원당 활성 종목 상한
+      rate-per-minute: 10   # 회원당 만들기 요청 (Redis 속도 제한)

@@ -24,6 +24,12 @@ enum class ErrorCode(
 
     // 운동 기록 (계획 011). 같은 회원의 다른 동기화가 끝나지 않아 기다리다 시간이 넘음. 앱은 잠시 뒤 다시 보낸다
     SYNC_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "기록을 저장하는 중입니다. 잠시 후 다시 시도해 주세요"),
+
+    // 사용자 종목 (계획 014)
+    CUSTOM_EXERCISE_DUPLICATE(HttpStatus.CONFLICT, "같은 이름의 종목이 이미 있습니다"), // 응답에 existingExerciseId
+    CUSTOM_EXERCISE_LIMIT(HttpStatus.CONFLICT, "더 이상 종목을 추가할 수 없습니다"),
+    EXERCISE_NOT_FOUND(HttpStatus.NOT_FOUND, "종목을 찾을 수 없습니다"),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요"),
     ;
 
     companion object {

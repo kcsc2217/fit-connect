@@ -103,7 +103,7 @@ class WorkoutSyncService(
         // 2) 세트: 가리키는 세션의 서버 id와 활성 종목을 한 번에 읽어 둔다.
         //    삭제된 세션을 가리키는 세트도 저장한다. 집계(오늘의 운동, FR-24)가 삭제된 세션의 세트를 빼고 읽는다 (명세)
         val sessionIds = repo.findSessionIds(userId, sets.map { it.sessionClientId }.toSet())
-        val activeExercises = if (sets.isEmpty()) emptySet() else exerciseService.activeIds()
+        val activeExercises = if (sets.isEmpty()) emptySet() else exerciseService.activeIds(userId)
         val existingSets = repo.findSetClientIds(userId, sets.map { it.clientId })
         for (t in sets.sortedBy { it.clientId }) {
             val sessionId = sessionIds[t.sessionClientId]

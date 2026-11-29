@@ -30,6 +30,30 @@ object WorkoutFixtures {
         active = active,
     )
 
+    /** 회원 종목 (계획 014). 이름 규칙을 거치지 않고 바로 저장할 때 쓴다 */
+    fun customExercise(
+        ownerUserId: Long,
+        code: String,
+        nameKey: String? = code.lowercase(),
+        active: Boolean = true,
+        clientId: UUID = UUID.randomUUID(),
+        similarExerciseId: Long? = null,
+    ) = Exercise(
+        code = code,
+        nameKo = code,
+        nameEn = code,
+        bodyPart = BodyPart.CHEST,
+        loadType = LoadType.MACHINE,
+        minLevel = Experience.BEGINNER,
+        compound = true,
+        defaultRestSec = 120,
+        active = active,
+        ownerUserId = ownerUserId,
+        clientId = clientId,
+        nameKey = if (active) nameKey else null,
+        similarExerciseId = similarExerciseId,
+    )
+
     fun session(userId: Long, clientId: UUID = UUID.randomUUID()) = WorkoutSession(
         userId = userId,
         clientId = clientId,
