@@ -81,9 +81,10 @@ class _SetRowTileState extends State<SetRowTile> {
                   ),
                 ),
               ),
+              // 칸 이름표는 줄 번호가 아니라 줄 이름표 기준: 위 줄을 지워 번호가 당겨져도 입력 중인 칸이 새로 만들어지지 않게 (013 리뷰 4)
               Expanded(
                 child: _NumberField(
-                  fieldKey: Key('weight-$i'),
+                  fieldKey: ValueKey('weight-${row.key}'),
                   controller: _weight,
                   focusNode: _weightFocus,
                   unit: 'kg',
@@ -94,7 +95,7 @@ class _SetRowTileState extends State<SetRowTile> {
               const SizedBox(width: 8),
               Expanded(
                 child: _NumberField(
-                  fieldKey: Key('reps-$i'),
+                  fieldKey: ValueKey('reps-${row.key}'),
                   controller: _reps,
                   focusNode: _repsFocus,
                   unit: '회',
@@ -186,8 +187,15 @@ class _NumberField extends StatelessWidget {
         isDense: true,
         border: InputBorder.none,
         hintText: '-',
-        suffixText: unit,
-        suffixStyle: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        // suffixText·suffix는 칸이 비어 있고 포커스가 없으면 숨는다. 단위는 항상 보이게 suffixIcon으로 둔다
+        suffixIcon: Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Text(
+            unit,
+            style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+          ),
+        ),
+        suffixIconConstraints: const BoxConstraints(),
       ),
     );
   }

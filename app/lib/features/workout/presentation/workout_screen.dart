@@ -69,27 +69,34 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
         children: [
           _topBar(s),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              children: [
-                if (s.exercises.length > 1) ...[
-                  ChoiceChips<int>(
-                    options: [
-                      for (final (i, e) in s.exercises.indexed)
-                        (i, e.item.nameKo),
-                    ],
-                    selected: {s.current},
-                    onTap: _controller.select,
-                  ),
-                  const SizedBox(height: 20),
+            // 숫자 키패드에는 닫기 키가 없다: 빈 곳을 누르거나 목록을 끌면 닫는다 (온보딩과 같은 방식)
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                children: [
+                  if (s.exercises.length > 1) ...[
+                    ChoiceChips<int>(
+                      options: [
+                        for (final (i, e) in s.exercises.indexed)
+                          (i, e.item.nameKo),
+                      ],
+                      selected: {s.current},
+                      onTap: _controller.select,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                  if (ex == null)
+                    _emptyExercise(text)
+                  else
+                    ..._exercise(s, ex, text),
+                  const SizedBox(height: 12),
+                  const SyncNotice(),
                 ],
-                if (ex == null)
-                  _emptyExercise(text)
-                else
-                  ..._exercise(s, ex, text),
-                const SizedBox(height: 12),
-                const SyncNotice(),
-              ],
+              ),
             ),
           ),
           Padding(
@@ -194,14 +201,14 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                 color: AppColors.error,
               ),
             ),
-            onDismissed: (_) => _controller.deleteRow(i),
+            onDismissed: (_) => _controller.deleteRow(row.key),
             child: SetRowTile(
               key: ValueKey('tile-${row.key}'),
               index: i,
               row: row,
-              onWeight: (v) => _controller.editRow(i, weight: v),
-              onReps: (v) => _controller.editRow(i, reps: v),
-              onToggle: () => _controller.toggleComplete(i),
+              onWeight: (v) => _controller.editRow(row.key, weight: v),
+              onReps: (v) => _controller.editRow(row.key, reps: v),
+              onToggle: () => _controller.toggleComplete(row.key),
             ),
           ),
         ),
@@ -214,7 +221,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
         const SizedBox(height: 8),
         RestTimerBar(
           endsAt: restEndsAt,
-          totalSeconds: ex.item.defaultRestSec,
+          totalSeconds: s.restTotalSec,
           onFinished: _controller.endRest,
         ),
       ],

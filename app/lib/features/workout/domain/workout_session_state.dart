@@ -60,13 +60,21 @@ class SetRow {
 /// 이 세션에서 고른 종목 하나와 그 세트 줄들
 @immutable
 class SessionExercise {
-  const SessionExercise({required this.item, required this.rows});
+  const SessionExercise({
+    required this.item,
+    required this.exerciseOrder,
+    required this.rows,
+  });
 
   final ExerciseItem item;
+
+  /// 이 종목의 세트에 저장하는 종목 순서 (exercise_order). 목록 위치와 다를 수 있다:
+  /// 세트 없이 고르기만 한 종목은 이어서 열 때 복원되지 않아 빈 번호가 생긴다 (013 리뷰 1)
+  final int exerciseOrder;
   final List<SetRow> rows;
 
   SessionExercise withRows(List<SetRow> rows) =>
-      SessionExercise(item: item, rows: rows);
+      SessionExercise(item: item, exerciseOrder: exerciseOrder, rows: rows);
 }
 
 /// 기록 화면 상태
@@ -77,6 +85,7 @@ class WorkoutViewState {
     this.exercises = const [],
     this.current = -1,
     this.restEndsAt,
+    this.restTotalSec = 0,
     this.summary,
   });
 
@@ -91,6 +100,9 @@ class WorkoutViewState {
   /// 휴식 끝나는 시각 (UTC). null이면 휴식 중 아님
   final DateTime? restEndsAt;
 
+  /// 휴식을 시작한 종목의 휴식 길이 (막대 비율). 지금 보는 종목과 다를 수 있다 (013 리뷰 6)
+  final int restTotalSec;
+
   /// 운동을 마치면 채운다 → 완료 화면
   final SessionSummary? summary;
 
@@ -102,6 +114,7 @@ class WorkoutViewState {
     List<SessionExercise>? exercises,
     int? current,
     DateTime? restEndsAt,
+    int? restTotalSec,
     bool clearRest = false,
     SessionSummary? summary,
   }) => WorkoutViewState(
@@ -109,6 +122,7 @@ class WorkoutViewState {
     exercises: exercises ?? this.exercises,
     current: current ?? this.current,
     restEndsAt: clearRest ? null : restEndsAt ?? this.restEndsAt,
+    restTotalSec: restTotalSec ?? this.restTotalSec,
     summary: summary ?? this.summary,
   );
 }

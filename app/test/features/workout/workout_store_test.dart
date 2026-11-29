@@ -86,6 +86,22 @@ void main() {
     // then
     expect(active?.clientId, 'open-new');
   });
+
+  test('마지막 기록이 기준 시각보다 오래된 세션은 이어서 열 세션으로 보지 않는다', () async {
+    // given: 마지막 기록이 13시간 전인 끝나지 않은 세션
+    final container = TestDeps().container();
+    final store = container.read(workoutStoreProvider);
+    await store.saveSession(session('stale'));
+    await store.saveSet(set('s1', 'stale', updatedAt: t0));
+
+    // when: 12시간 전을 기준으로 찾는다
+    final active = await store.activeSession(
+      activeSince: t0.add(const Duration(hours: 1)),
+    );
+
+    // then
+    expect(active, isNull);
+  });
 }
 
 Future<void> _syncNow(ProviderContainer container) async {

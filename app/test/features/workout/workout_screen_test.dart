@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:trainer_ssaem/app.dart';
 import 'package:trainer_ssaem/features/workout/data/workout_store.dart';
+import 'package:trainer_ssaem/features/workout/domain/workout_session_controller.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_models.dart';
 
 import '../../support/fake_http_adapter.dart';
@@ -12,10 +13,9 @@ import '../../support/test_app.dart';
 import '../../support/workout_data.dart';
 import '../../support/workout_db.dart';
 
-/// 로그인(회원 1, ACTIVE)된 앱. 종목 사전과 동기화는 성공한다.
+/// 로그인(회원 1, ACTIVE)된 앱의 협력 객체. 종목 사전과 동기화는 성공한다.
 /// [seed]로 앱을 띄우기 전에 기기 DB에 기록을 넣는다.
-Future<TestDeps> activeApp(
-  WidgetTester tester, {
+Future<TestDeps> appDeps({
   Future<void> Function(WorkoutStore store)? seed,
   bool exercisesOffline = false,
   bool syncOffline = false,
@@ -42,6 +42,23 @@ Future<TestDeps> activeApp(
     if (syncOffline) throw offline(req);
     return syncResults(req);
   });
+  return deps;
+}
+
+/// [appDeps]로 앱을 띄운다
+Future<TestDeps> activeApp(
+  WidgetTester tester, {
+  Future<void> Function(WorkoutStore store)? seed,
+  bool exercisesOffline = false,
+  bool syncOffline = false,
+  DateTime Function()? clock,
+}) async {
+  final deps = await appDeps(
+    seed: seed,
+    exercisesOffline: exercisesOffline,
+    syncOffline: syncOffline,
+    clock: clock,
+  );
   await pumpTestApp(tester, deps);
   return deps;
 }
@@ -100,11 +117,13 @@ void main() {
   });
 
   testWidgets('오늘 탭에 끝내지 않은 운동이 있으면 이어서 기록하기를 보여 준다', (tester) async {
-    // given / when: 끝내지 않은 세션이 있는 채로 앱을 띄운다
-    await activeApp(
-      tester,
+    // given: 끝내지 않은 세션이 있다
+    final deps = await appDeps(
       seed: (store) => store.saveSession(session('open')),
     );
+
+    // when
+    await pumpTestApp(tester, deps);
 
     // then
     expect(find.text('이어서 기록하기'), findsOneWidget);
@@ -158,25 +177,34 @@ void main() {
     expect(checkedIn(0), findsOneWidget);
   });
 
-  testWidgets('휴식 타이머는 남은 시간을 보여 주고 시간이 지나면 닫힌다', (tester) async {
+  testWidgets('체크하면 휴식 타이머가 종목 휴식 시간부터 센다', (tester) async {
+    // given
+    await activeApp(tester, seed: benchHistory);
+    await startWith(tester, '벤치프레스');
+
+    // when: 시계는 멈춰 있고, 체크 뒤 전송 요청이 끝나도록 1초를 흘려보낸다
+    await tester.tap(find.byKey(const Key('check-0')));
+    await tester.pump(const Duration(seconds: 1));
+
+    // then: 벤치프레스 휴식 90초
+    expect(find.text('1:30'), findsOneWidget);
+  });
+
+  testWidgets('휴식 시간이 지나면 타이머가 닫힌다', (tester) async {
     // given: 체크해서 90초 휴식이 시작됐다
     final clock = MutableClock(t0);
     await activeApp(tester, seed: benchHistory, clock: clock.call);
     await startWith(tester, '벤치프레스');
     await tester.tap(find.byKey(const Key('check-0')));
     await tester.pump();
-    final shownAtStart = find.text('1:30').evaluate().isNotEmpty;
 
     // when: 91초가 지난다
     clock.advance(const Duration(seconds: 91));
     await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     // then
-    expect(
-      (shownAtStart, find.byKey(const Key('rest-timer')).evaluate().isEmpty),
-      (true, true),
-    );
+    expect(find.byKey(const Key('rest-timer')), findsNothing);
   });
 
   testWidgets('휴식 건너뛰기를 누르면 타이머가 닫힌다', (tester) async {
@@ -238,5 +266,32 @@ void main() {
       (doneShown, find.text('운동 시작').evaluate().length, active),
       (true, 1, null),
     );
+  });
+
+  testWidgets('입력 중에 위 줄을 지워도 입력하던 칸의 키패드가 내려가지 않는다', (tester) async {
+    // given: 세트 2개, 둘째 줄 무게 칸을 고치는 중
+    await activeApp(tester, seed: benchHistory);
+    await startWith(tester, '벤치프레스');
+    await tapText(tester, '세트 추가');
+    final rows = containerOf(tester)
+        .read(workoutSessionControllerProvider)
+        .requireValue
+        .currentExercise!
+        .rows;
+    await tester.showKeyboard(find.byKey(ValueKey('weight-${rows[1].key}')));
+    await tester.pump();
+
+    // when: 첫째 줄을 밀어서 지운다
+    await tester.drag(
+      find.byKey(ValueKey('row-${rows[0].key}')),
+      const Offset(-500, 0),
+    );
+    await tester.pumpAndSettle();
+
+    // then
+    final focused = find.byWidgetPredicate(
+      (w) => w is EditableText && w.focusNode.hasFocus,
+    );
+    expect(focused, findsOneWidget);
   });
 }

@@ -132,6 +132,29 @@ class WorkoutRecorder {
     (s, updatedAt) => _copySet(s, deleted: true, clientUpdatedAt: updatedAt),
   );
 
+  /// 마지막 기록에서 이만큼 지나면 끝내지 않은 운동을 자동으로 마친다 (013 리뷰 7).
+  /// 며칠 전 운동에 오늘 세트가 쌓이고 운동 시간이 수천 분으로 나오는 것을 막는다
+  static const staleAfter = Duration(hours: 12);
+
+  /// 마지막 기록이 [staleAfter]보다 오래된 운동을 그 마지막 기록 시각으로 마친다. 마친 개수
+  Future<int> closeStaleSessions() => _serial(() async {
+    final stale = await _store.staleOpenSessions(_now().subtract(staleAfter));
+    for (final (s, lastActivity) in stale) {
+      await _store.saveSession(
+        LocalSession(
+          clientId: s.clientId,
+          startedAt: s.startedAt,
+          endedAt: lastActivity,
+          conditionNote: s.conditionNote,
+          deleted: s.deleted,
+          clientUpdatedAt: _nextUpdatedAt(s.clientUpdatedAt),
+        ),
+      );
+    }
+    if (stale.isNotEmpty) _engine.schedule();
+    return stale.length;
+  });
+
   /// 운동을 마친다 (종료 시각 저장)
   Future<LocalSession> finishSession(
     String clientId, {

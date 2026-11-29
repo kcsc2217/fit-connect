@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:trainer_ssaem/core/time/clock.dart';
 import 'package:trainer_ssaem/features/workout/data/workout_database.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_models.dart';
+import 'package:trainer_ssaem/features/workout/domain/workout_recorder.dart';
 
 /// 기기 운동 기록 저장소 (SQL). 기록·전송·종목 사전이 모두 이곳을 거친다.
 /// 시각은 UTC 마이크로초 정수로 저장한다 (서버 DATETIME(6)과 같은 정밀도).
@@ -118,15 +120,37 @@ class WorkoutStore {
   }
 
   /// 끝나지 않은 가장 최근 세션 (지운 세션 제외). 기록 화면 이어서 열기
-  Future<LocalSession?> activeSession() async {
-    final rows = await (await _db).query(
-      'sessions',
-      where: 'ended_at IS NULL AND deleted = 0',
-      orderBy: 'started_at DESC',
-      limit: 1,
+  /// [activeSince]가 있으면 마지막 기록이 그 시각 이후인 세션만 (오래 방치된 세션은 이어서 열지 않음)
+  Future<LocalSession?> activeSession({DateTime? activeSince}) async {
+    final rows = await (await _db).rawQuery(
+      '''
+      SELECT s.* FROM sessions s
+      WHERE s.ended_at IS NULL AND s.deleted = 0 AND $_lastActivity >= ?
+      ORDER BY s.started_at DESC
+      LIMIT 1''',
+      [activeSince == null ? 0 : _micros(activeSince)],
     );
     return rows.isEmpty ? null : _session(rows.single);
   }
+
+  /// 끝나지 않았는데 마지막 기록이 [before]보다 오래된 세션과 그 마지막 기록 시각 (013 리뷰 7)
+  Future<List<(LocalSession, DateTime)>> staleOpenSessions(
+    DateTime before,
+  ) async {
+    final rows = await (await _db).rawQuery(
+      '''
+      SELECT s.*, $_lastActivity AS last_activity FROM sessions s
+      WHERE s.ended_at IS NULL AND s.deleted = 0 AND $_lastActivity < ?''',
+      [_micros(before)],
+    );
+    return [for (final r in rows) (_session(r), _time(r['last_activity']))];
+  }
+
+  /// 세션의 마지막 기록 시각: 세션과 그 세트 중 가장 늦은 수정 시각
+  static const _lastActivity = '''
+      MAX(s.client_updated_at, COALESCE(
+        (SELECT MAX(st.client_updated_at) FROM sets st WHERE st.session_client_id = s.client_id),
+        0))''';
 
   // ---- 전송 ----
 
@@ -436,9 +460,17 @@ final workoutStoreProvider = Provider<WorkoutStore>(
 );
 
 /// 끝나지 않은 운동 (오늘 탭의 "이어서 기록하기"). 기록이 바뀔 때마다 다시 찾는다
+/// 마지막 기록이 [WorkoutRecorder.staleAfter]보다 오래된 세션은 이어서 열지 않는다 (기록 화면을 열 때 자동으로 마침)
 final activeSessionProvider = StreamProvider.autoDispose<LocalSession?>((ref) {
   final store = ref.watch(workoutStoreProvider);
-  return _recount(ref, store, store.activeSession);
+  final clock = ref.watch(clockProvider);
+  return _recount(
+    ref,
+    store,
+    () => store.activeSession(
+      activeSince: clock().toUtc().subtract(WorkoutRecorder.staleAfter),
+    ),
+  );
 });
 
 /// 전송 대기 수 (세션 + 세트). 기록·전송 결과가 바뀔 때마다 다시 센다
