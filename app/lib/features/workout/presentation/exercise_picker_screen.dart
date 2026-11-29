@@ -6,6 +6,7 @@ import 'package:trainer_ssaem/core/widgets/choice_chips.dart';
 import 'package:trainer_ssaem/core/widgets/primary_button.dart';
 import 'package:trainer_ssaem/features/workout/domain/exercise_catalog.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_models.dart';
+import 'package:trainer_ssaem/features/workout/presentation/exercise_thumb.dart';
 import 'package:trainer_ssaem/features/workout/presentation/labels.dart';
 
 /// 종목 사전 (서버에서 받아 기기에 저장, 못 받으면 저장본). 화면을 떠나면 버린다
@@ -82,6 +83,7 @@ class _ExercisePickerScreenState extends ConsumerState<ExercisePickerScreen> {
         for (final e in shown)
           ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: ExerciseThumb(code: e.code),
             title: Text(e.nameKo, style: text.titleMedium),
             subtitle: Text(
               exerciseSubtitle(e.bodyPart, e.loadType),

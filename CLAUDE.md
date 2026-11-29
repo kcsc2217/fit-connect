@@ -112,6 +112,7 @@ com.fitness
 - `shedlock`은 ShedLock 라이브러리가 쓰는 테이블이라 엔티티가 없다. 그래서 로컬 `create`에서는 생기지 않는다 (ShedLock 도입 시 로컬 생성 방법을 정한다). 형식은 `ShedlockTableTest`가 확인한다.
 - 앱이 만든 UUID(`client_id`)는 Kotlin `UUID` → `BINARY(16)`. 별도 설정 없이 매핑된다.
 - 초기 종목 사전은 `docs/data/*.csv`(free-exercise-db에서 고른 종목)가 원본이다. 바꿀 때는 CSV를 고치고 `python3 scripts/generate_exercise_seed.py`로 `V3__seed_exercises.sql`을 다시 만든다 (운영 적용 후에는 새 버전으로 추가). 로컬은 `application-local.yml`의 `spring.sql.init`이 같은 V3 파일을 실행한다. 운영 배포 후 종목을 V4 이후로 추가하면 `spring.sql.init.data-locations`에도 그 파일을 추가해야 로컬에 반영된다. `ExerciseSeedTest`가 DB 내용을 CSV와 통째로 비교한다.
+- 종목 사진은 앱 에셋 `app/assets/exercises/<code>.jpg`(free-exercise-db의 시작 자세 사진, 가로 240px)다. CSV에 종목을 더하면 `python3 scripts/fetch_exercise_images.py`(macOS `sips` 사용)로 받는다. 앱 `exercise_thumb_test`가 CSV의 모든 종목 사진이 에셋에 있는지 확인한다. 사진이 없는 종목(사용자 종목 등)은 `ExerciseThumb`가 운동 아이콘을 보여 준다.
 - 맨몸 종목은 `exercise_equipment` 행이 없다 (장비와 관계없이 항상 후보). 종목 조회는 다른 모듈에서 `ExerciseService`를 통해서만 한다.
 
 ## 테스트 작성 규칙

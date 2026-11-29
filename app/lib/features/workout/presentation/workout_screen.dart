@@ -7,6 +7,7 @@ import 'package:trainer_ssaem/core/widgets/primary_button.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_models.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_session_controller.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_session_state.dart';
+import 'package:trainer_ssaem/features/workout/presentation/exercise_thumb.dart';
 import 'package:trainer_ssaem/features/workout/presentation/labels.dart';
 import 'package:trainer_ssaem/features/workout/presentation/rest_timer_bar.dart';
 import 'package:trainer_ssaem/features/workout/presentation/set_row_tile.dart';
@@ -155,11 +156,26 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
         ex.rows.where((r) => !r.completed).firstOrNull ?? ex.rows.lastOrNull;
     final restEndsAt = s.restEndsAt;
     return [
-      Text(ex.item.nameKo, style: text.headlineMedium),
-      const SizedBox(height: 4),
-      Text(
-        exerciseSubtitle(ex.item.bodyPart, ex.item.loadType),
-        style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+      Row(
+        children: [
+          ExerciseThumb(code: ex.item.code, size: 56),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(ex.item.nameKo, style: text.headlineMedium),
+                const SizedBox(height: 4),
+                Text(
+                  exerciseSubtitle(ex.item.bodyPart, ex.item.loadType),
+                  style: text.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
       const SizedBox(height: 16),
       Row(

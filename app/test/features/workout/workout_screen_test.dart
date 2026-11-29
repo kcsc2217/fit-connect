@@ -5,6 +5,7 @@ import 'package:trainer_ssaem/app.dart';
 import 'package:trainer_ssaem/features/workout/data/workout_store.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_session_controller.dart';
 import 'package:trainer_ssaem/features/workout/domain/workout_models.dart';
+import 'package:trainer_ssaem/features/workout/presentation/exercise_thumb.dart';
 
 import '../../support/fake_http_adapter.dart';
 import '../../support/fixtures.dart';
@@ -145,6 +146,35 @@ void main() {
         .map((e) => e.nameKo)
         .join(',');
     expect(shown, '푸시업');
+  });
+
+  testWidgets('종목 고르기 목록에 종목마다 사진이 보인다', (tester) async {
+    // given
+    await activeApp(tester);
+
+    // when
+    await tapText(tester, '운동 시작');
+
+    // then
+    final thumbs = tester
+        .widgetList<ExerciseThumb>(find.byType(ExerciseThumb))
+        .map((t) => t.code)
+        .join(',');
+    expect(thumbs, allExercises.map((e) => e.code).join(','));
+  });
+
+  testWidgets('기록 화면에 지금 종목의 사진이 보인다', (tester) async {
+    // given
+    await activeApp(tester, seed: benchHistory);
+
+    // when
+    await startWith(tester, '벤치프레스');
+
+    // then
+    expect(
+      find.byWidgetPredicate((w) => w is ExerciseThumb && w.code == bench.code),
+      findsOneWidget,
+    );
   });
 
   testWidgets('종목 사전을 받지 못하고 저장본도 없으면 안내와 다시 시도를 보여 준다', (tester) async {
