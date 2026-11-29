@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 내 신체 정보와 운동 기록을 아는 AI 트레이너가 매일 오늘의 운동·식단을 짜서 알려주는 앱의 백엔드. 요구사항은 `docs/prd.md`(v2), DB는 `docs/db-schema.md`가 기준이다.
 
-> **진행 상황:** 엔티티 재구성(`docs/plans/001`~`004`)으로 모든 모듈(user, workout, routine, notification, llm, challenge, analytics)의 엔티티와 마이그레이션(V1~V5)을 만들었다. 공통 에러 응답(005)과 인증 1-A(006: JWT 발급·갱신·로그아웃, 내 정보 조회)와 1-B(007: 카카오·구글 id_token 검증)까지 구현했다. 008로 `app/`에 Flutter 앱 뼈대(로그인 → 내 정보, 아래 "앱")를 만들었고, 카카오·구글 실제 로그인을 시뮬레이터에서 확인했다. 온보딩(`docs/specs/onboarding.md`)은 서버 009(프로필 제출·조회 API)와 앱 010(3단계 입력 화면)으로 구현했다. 운동 기록(`docs/specs/workout-logging.md`)은 서버 011(묶음 동기화·종목 조회 API)까지 구현했고, 다음은 앱 012(기록 화면·기기 저장소·자동 전송)다.
+> **진행 상황:** 엔티티 재구성(`docs/plans/001`~`004`)으로 모든 모듈(user, workout, routine, notification, llm, challenge, analytics)의 엔티티와 마이그레이션(V1~V5)을 만들었다. 공통 에러 응답(005)과 인증 1-A(006: JWT 발급·갱신·로그아웃, 내 정보 조회)와 1-B(007: 카카오·구글 id_token 검증)까지 구현했다. 008로 `app/`에 Flutter 앱 뼈대(로그인 → 내 정보, 아래 "앱")를 만들었고, 카카오·구글 실제 로그인을 시뮬레이터에서 확인했다. 온보딩(`docs/specs/onboarding.md`)은 서버 009(프로필 제출·조회 API)와 앱 010(3단계 입력 화면)으로 구현했다. 운동 기록(`docs/specs/workout-logging.md`)은 서버 011(묶음 동기화·종목 조회 API)과 앱 012(화면 없이 기기 저장소·자동 전송·종목 사전), 앱 013(종목 고르기·세트 기록·휴식 타이머·완료 화면)까지 구현했다. 다음은 사용자 종목 추가(FR-26, PRD v2.2에서 1차로)다.
 
 ## 아키텍처 원칙
 - 숫자(무게·세트·반복 수·칼로리)는 서버 규칙이 계산한다. LLM은 종목 구성·순서·문구만 만든다.
@@ -173,13 +173,21 @@ flutter analyze                                          # 정적 분석 (훅·C
 lib/
 ├── main.dart, app.dart, router.dart   # 시작, 테마, 화면 경로와 로그인 상태별 이동
 ├── core/                              # 기능에 속하지 않는 공통 (config, network, theme, widgets)
-└── features/<기능>/                    # auth, onboarding, me, shell ... (서버 모듈처럼 기능별)
+└── features/<기능>/                    # auth, onboarding, me, shell, workout ... (서버 모듈처럼 기능별)
     ├── data/          # 서버 API·SDK 호출, 보관소
     ├── domain/        # 모델, 상태(Notifier)
     └── presentation/  # 화면
 ```
 - `core`는 `features`에 의존하지 않는다. 다른 기능의 서버 호출은 그 기능의 provider로 한다 (예: 인증이 필요한 API는 `features/auth/data/auth_dio.dart`의 `authDioProvider`).
 - 서버 에러는 `toAppException`으로 `AppException`(ApiException·NetworkException·SessionExpiredException·UnknownApiException)으로 바꾸고, 화면은 문구가 아니라 `code`로 분기한다.
+- 운동 기록(012)은 기기 SQLite(sqflite)가 기준이다. 화면은 `WorkoutRecorder`만 부르고, 기록기는 기기에 "전송 대기"로 쓴 뒤 `SyncEngine.schedule()`만 한다. 서버로 보내는 것은 `SyncEngine`뿐이다 (한 번에 하나, 2초 모아서 100건씩, 실패하면 2→60초 간격).
+  - 전송 완료(SYNCED)는 보낼 때의 `client_updated_at`이 그대로인 행만 바꾼다 (보내는 사이 고친 값을 묻지 않게). 수정 시각은 항상 이전보다 커지게 한다 (같으면 +1µs).
+  - 시각은 UTC 마이크로초 정수, 무게·RPE는 소수 문자열로 저장한다. 스키마를 바꾸면 `workoutDbVersion`을 올리고 `onUpgrade`를 더한다.
+  - 기록기는 쓰기를 차례로 하고(`_serial`), 무게·횟수·RPE를 서버와 같은 범위로 검사한다. 전송 엔진은 연결 실패·5xx만 다시 시도하고, 400은 그 묶음을 실패로, 다른 4xx는 멈춘다.
+  - 기기 기록의 주인(`meta.owner_user_id`, access 토큰의 sub)과 로그인 회원이 다르면 기기 기록을 지운다 (`WorkoutStore.claimOwner`).
+  - 기록 화면(013)의 상태는 `WorkoutSessionController` 하나가 가진다. 줄 동작은 목록 위치가 아니라 줄 이름표(`SetRow.key`)로 줄을 찾는다 (동작은 차례로 처리돼 그사이 다른 종목을 볼 수 있다). 종목 순서는 `SessionExercise.exerciseOrder`에 저장된 값을 쓴다 (목록 위치와 다를 수 있다).
+  - 마지막 기록에서 12시간이 지난 운동은 이어서 열지 않고 자동으로 마친다 (`WorkoutRecorder.staleAfter`).
+  - 테스트는 `sqflite_common_ffi`의 메모리 DB(`TestDeps`가 기본으로 끼움)와 바로 끝나는 `FakeDelay`(`syncDelayProvider`)를 쓴다. 전송 엔진을 거치지 않을 테스트는 `CountingSyncEngine`으로 바꾼다.
 - 토큰 갱신은 `AuthInterceptor` + `TokenRefresher`만 한다. 동시에 만료돼도 갱신 요청은 한 번만 나간다 (refresh는 한 번만 쓸 수 있음). 다른 곳에서 `/auth/refresh`를 직접 부르지 않는다.
 
 ### 테스트

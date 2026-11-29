@@ -13,8 +13,9 @@
 | 006·007 | 인증: JWT 발급·갱신·로그아웃, 카카오·구글 id_token 검증 | ✅ |
 | 008 | 앱 뼈대: 로그인 → 메인 탭 → 내 정보 (iOS, 카카오·구글 실제 로그인 확인) | ✅ |
 | 009·010 | 온보딩: 프로필 제출·조회 API, 앱 3단계 입력 화면 | ✅ |
-| 011 | 운동 기록 서버: 묶음 동기화·종목 조회 API | 🔍 PR 리뷰 중 |
-| 012 | 운동 기록 앱: 기록 화면, 기기 저장소, 자동 전송 | ⏭ 다음 |
+| 011 | 운동 기록 서버: 묶음 동기화·종목 조회 API | ✅ |
+| 012 | 운동 기록 앱: 기기 저장소(SQLite), 자동 전송, 종목 사전 (화면 없음) | ✅ |
+| 013 | 운동 기록 앱: 종목 고르기, 세트 기록·휴식 타이머, 완료 화면, 연결 끊김 안내 | ✅ |
 | 이후 | 사용자 종목 추가(FR-26, 내 헬스장 기구) → 세션 종료 집계(PR·주간 볼륨) → 오늘의 운동(서버 규칙 + LLM) → 실사용자 검증 → 알림 | 예정 |
 
 단계별 계획과 구현 중 바뀐 점은 [docs/plans/](docs/plans), 작업 시간·리뷰 지적 수는 [docs/ai-log.md](docs/ai-log.md)에 있습니다.
@@ -31,8 +32,8 @@
 | GET | `/api/v1/users/me` | 내 정보 (닉네임, 상태 `ONBOARDING`/`ACTIVE`, 연결된 소셜) |
 | PUT | `/api/v1/users/me/profile` | 온보딩 제출(덮어쓰기). `ONBOARDING`이면 `ACTIVE`로 |
 | GET | `/api/v1/users/me/profile` | 내 프로필 |
-| POST | `/api/v1/workouts/sync` | 운동 기록 묶음 동기화 (011, PR 리뷰 중) |
-| GET | `/api/v1/exercises` | 종목 사전 (011, PR 리뷰 중) |
+| POST | `/api/v1/workouts/sync` | 운동 기록 묶음 동기화 (011) |
+| GET | `/api/v1/exercises` | 종목 사전 (011) |
 
 로컬 실행 중에는 Swagger UI(`http://localhost:8080/swagger-ui/index.html`)에서 요청 모양을 볼 수 있습니다.
 

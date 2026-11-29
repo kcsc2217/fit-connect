@@ -1,18 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
 import 'package:trainer_ssaem/app.dart';
 import 'package:trainer_ssaem/core/config/app_config.dart';
 import 'package:trainer_ssaem/core/network/http_client.dart';
 import 'package:trainer_ssaem/core/network/retry_policy.dart';
 import 'package:trainer_ssaem/core/time/clock.dart';
+import 'package:trainer_ssaem/core/time/delay.dart';
 import 'package:trainer_ssaem/features/auth/data/social/social_login_client.dart';
 import 'package:trainer_ssaem/features/auth/data/token_storage.dart';
 import 'package:trainer_ssaem/features/auth/domain/auth_models.dart';
 import 'package:trainer_ssaem/features/onboarding/data/device_time_zone.dart';
+import 'package:trainer_ssaem/features/workout/data/workout_database.dart';
 
 import 'fake_http_adapter.dart';
 import 'memory_token_storage.dart';
+import 'workout_db.dart';
 
 /// 테스트가 바꿔 끼우는 협력 객체 묶음
 class TestDeps {
@@ -24,7 +28,12 @@ class TestDeps {
     DateTime? now,
     Future<String> Function()? timeZoneReader,
     this.extraOverrides = const [],
-  }) : adapter = adapter ?? FakeHttpAdapter(),
+    FakeDelay? delay,
+    Future<Database> Function()? openWorkoutDb,
+    this.clock,
+  }) : delay = delay ?? FakeDelay(),
+       openWorkoutDb = openWorkoutDb ?? memoryWorkoutDb,
+       adapter = adapter ?? FakeHttpAdapter(),
        now = now ?? DateTime.utc(2026, 11, 24, 3),
        timeZoneReader = timeZoneReader ?? (() async => 'Asia/Seoul'),
        storage = storage ?? MemoryTokenStorage();
@@ -40,8 +49,17 @@ class TestDeps {
   /// 지금 시각 (clockProvider). 기본은 고정 시각
   final DateTime now;
 
+  /// 시간이 흐르는 시계가 필요한 테스트 (휴식 타이머). 있으면 [now] 대신 쓴다
+  final DateTime Function()? clock;
+
   /// 기기 시간대 읽기 (실제 플러그인을 부르지 않는다)
   final Future<String> Function() timeZoneReader;
+
+  /// 전송 엔진의 기다리기 (바로 끝남)
+  final FakeDelay delay;
+
+  /// 기기 운동 기록 DB. 기본은 테스트마다 새 메모리 DB (처음 읽을 때 연다)
+  final Future<Database> Function() openWorkoutDb;
 
   /// 테스트마다 더 바꿔 끼울 provider (예: 예외를 던지는 API)
   final List<Override> extraOverrides;
@@ -53,8 +71,10 @@ class TestDeps {
     httpClientAdapterProvider.overrideWithValue(adapter),
     tokenStorageProvider.overrideWithValue(storage),
     if (clients != null) socialLoginClientsProvider.overrideWithValue(clients!),
-    clockProvider.overrideWithValue(() => now),
+    clockProvider.overrideWithValue(clock ?? () => now),
     timeZoneReaderProvider.overrideWithValue(timeZoneReader),
+    syncDelayProvider.overrideWithValue(delay.call),
+    workoutDatabaseProvider.overrideWith((ref) => openWorkoutDb()),
     ...extraOverrides,
   ];
 
